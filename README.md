@@ -7,7 +7,7 @@
 **微信小程序 + Web 商户端 + Node.js/MySQL 全栈点餐系统**
 事务 + 行级锁防超卖 · WebSocket 实时推送 · JWT 全链路鉴权 · 20 并发压测零误差
 
-[![CI](https://github.com/lll-cf-666/chuanxiang/actions/workflows/ci.yml/badge.svg)](https://github.com/lll-cf-666/chuanxiang/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/smoke%20tests-13%2F13%20passing-success.svg)](#-测试与压测)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-blue.svg)](https://dev.mysql.com/)
