@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>川香小馆 · 真机演示</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { height: 100vh; display: flex; flex-direction: column; background: #1a1a1a; font-family: "Microsoft YaHei", sans-serif; }
+    header {
+        height: 52px; flex-shrink: 0; background: linear-gradient(90deg, #8e2323, #c0392b);
+        color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 24px;
+    }
+    header .title { font-size: 20px; font-weight: bold; letter-spacing: 2px; }
+    header .sub { font-size: 13px; opacity: .85; }
+    main { flex: 1; display: flex; min-height: 0; }
+    .pane { display: flex; flex-direction: column; min-width: 0; }
+    .pane.left { flex: 42; border-right: 2px solid #c0392b; }
+    .pane.right { flex: 58; }
+    .pane-label {
+        height: 34px; flex-shrink: 0; background: #2d3436; color: #dfe6e9; font-size: 13px;
+        display: flex; align-items: center; padding: 0 14px; letter-spacing: 1px;
+    }
+    .pane-label b { color: #ffd32a; margin-right: 6px; }
+    iframe { flex: 1; width: 100%; border: 0; background: #fff; min-height: 0; }
+</style>
+</head>
+<body>
+<header>
+    <div class="title">川香小馆 · 在线点餐系统</div>
+    <div class="sub">左：顾客点单（下单 / 支付 / 取餐） &nbsp;&nbsp;｜&nbsp;&nbsp; 右：商户后台（实时接单 / 叫号 / 统计）</div>
+</header>
+<main>
+    <div class="pane left">
+        <div class="pane-label"><b>顾客端</b> PC / 小程序同款接口</div>
+        <iframe id="custFrame" src="/" title="顾客端"></iframe>
+    </div>
+    <div class="pane right">
+        <div class="pane-label"><b>商户端</b> 实时推送 · WebSocket</div>
+        <iframe id="adminFrame" src="/admin.html" title="商户端"></iframe>
+    </div>
+</main>
+</body>
+</html>

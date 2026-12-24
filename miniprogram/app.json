@@ -1,0 +1,23 @@
+{
+  "pages": [
+    "pages/menu/menu",
+    "pages/orders/orders"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#C0392B",
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "川香小馆",
+    "backgroundColor": "#FDF3EF"
+  },
+  "tabBar": {
+    "color": "#808B96",
+    "selectedColor": "#C0392B",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      { "pagePath": "pages/menu/menu", "text": "点餐" },
+      { "pagePath": "pages/orders/orders", "text": "我的订单" }
+    ]
+  },
+  "sitemapLocation": "sitemap.json"
+}

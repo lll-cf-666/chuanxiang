@@ -1,0 +1,51 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="tip">订单加载中…</view>
+  <view wx:elif="{{error}}" class="tip error">{{error}}</view>
+  <view wx:elif="{{orders.length === 0}}" class="tip">还没有订单，去点一单试试</view>
+
+  <block wx:else>
+    <view class="order" wx:for="{{orders}}" wx:key="id">
+      <view class="o-head">
+        <text class="o-id">订单 #{{item.id}}</text>
+        <text class="o-status {{item.cls}}">{{item.status}}</text>
+      </view>
+      <view class="pickup-strip" wx:if="{{item.status !== '已完成'}}">
+        <text class="pickup-label">取餐号</text>
+        <text class="pickup-no">{{item.pickupNo}}</text>
+        <text class="pickup-tip" wx:if="{{item.status === '待支付'}}">完成支付后商家立即开做</text>
+        <text class="pickup-tip" wx:elif="{{item.status === '已接单'}}">餐品制作中，听到叫号请取餐</text>
+      </view>
+      <view class="o-item" wx:for="{{item.items}}" wx:for-item="it" wx:key="index">
+        <text>{{it.name}}<text wx:if="{{it.spec !== '默认'}}">（{{it.spec}}）</text> × {{it.count}}</text>
+        <text>¥{{it.price}}</text>
+      </view>
+      <view class="o-foot">
+        <text class="o-time">{{item.timeText}}</text>
+        <view class="o-foot-right">
+          <text class="o-total">合计 ¥{{item.totalText}}</text>
+          <text class="btn-pay" wx:if="{{item.status === '待支付'}}"
+                data-oid="{{item.id}}" bindtap="payOrder">去支付 ¥{{item.totalText}}</text>
+          <text class="btn-cancel" wx:if="{{item.status === '待接单' || item.status === '待支付'}}"
+                data-oid="{{item.id}}" bindtap="cancelOrder">取消订单</text>
+        </view>
+      </view>
+
+      <!-- 评价区：已完成未评价 → 打星+评语；已评价 → 只读展示 -->
+      <view class="review-box" wx:if="{{item.status === '已完成' && !item.reviewed}}">
+        <view class="stars">
+          <text wx:for="{{[1,2,3,4,5]}}" wx:for-item="s" wx:key="*this"
+                class="star {{drafts[item.id].rating >= s ? 'on' : ''}}"
+                data-oid="{{item.id}}" data-val="{{s}}" bindtap="onStarTap">★</text>
+          <text class="star-hint">{{drafts[item.id].rating ? drafts[item.id].rating + ' 星' : '点星星打分'}}</text>
+        </view>
+        <input class="review-input" placeholder="一句话评价（可不填）"
+               data-oid="{{item.id}}" bindinput="onCommentInput" />
+        <view class="review-submit" data-oid="{{item.id}}" bindtap="submitReview">提交评价</view>
+      </view>
+      <view class="review-done" wx:elif="{{item.reviewed}}">
+        <text class="r-stars">★{{item.rating}} 星</text>
+        <text class="r-comment" wx:if="{{item.reviewComment}}">「{{item.reviewComment}}」</text>
+      </view>
+    </view>
+  </block>
+</view>

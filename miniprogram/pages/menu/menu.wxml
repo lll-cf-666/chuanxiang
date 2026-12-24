@@ -1,0 +1,88 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="tip">菜单加载中…</view>
+  <view wx:elif="{{error}}" class="tip error">{{error}}</view>
+
+  <view wx:else>
+    <!-- 菜品搜索：300ms 防抖，按名称/规格模糊匹配 -->
+    <view class="search-bar">
+      <input class="search-input" placeholder="搜索菜品，如「肉片」「蛋」"
+             value="{{keyword}}" confirm-type="search"
+             bindinput="onSearchInput" />
+      <text class="search-clear" wx:if="{{keyword}}" bindtap="onSearchClear">✕</text>
+    </view>
+
+    <!-- 热销推荐位：按历史销量 Top4 横向滑动 -->
+    <view class="rec-section" wx:if="{{recommends.length > 0}}">
+      <view class="rec-title">🔥 热销推荐</view>
+      <scroll-view class="rec-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+        <view class="rec-card {{r.soldOut ? 'rec-soldout' : ''}}"
+              wx:for="{{recommends}}" wx:for-item="r" wx:key="id"
+              data-id="{{r.id}}" bindtap="onAddTap">
+          <image class="rec-img" src="{{r.imgSrc}}" mode="aspectFill" lazy-load></image>
+          <view class="rec-name">{{r.name}}</view>
+          <view class="rec-meta">
+            <text class="rec-price">¥{{r.priceText}}</text>
+            <text class="rec-sales">已售 {{r.sales}} 份</text>
+          </view>
+          <view wx:if="{{r.soldOut}}" class="rec-tag">已售罄</view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <view class="dish-list">
+    <view wx:if="{{dishes.length === 0}}" class="search-empty">没有找到「{{keyword}}」相关的菜，换个词试试</view>
+    <view class="dish {{item.soldOut ? 'soldout' : ''}}" wx:for="{{dishes}}" wx:key="id">
+      <image class="dish-img" src="{{item.imgSrc}}" mode="aspectFill" lazy-load></image>
+      <view class="dish-info">
+        <view class="dish-name">{{item.name}}</view>
+        <view class="dish-meta">
+          <text class="price">¥{{item.priceText}}</text>
+          <text class="stock" wx:if="{{item.soldOut}}">已售罄</text>
+          <text class="stock low" wx:elif="{{item.stock <= 5}}">仅剩 {{item.stock}} 份</text>
+        </view>
+      </view>
+      <view wx:if="{{item.soldOut}}" class="tag">已售罄</view>
+      <view wx:else class="add-btn" data-id="{{item.id}}" bindtap="onAddTap">＋</view>
+    </view>
+    </view>
+  </view>
+
+  <!-- 底部购物车栏 -->
+  <view class="cart-bar" wx:if="{{cartCount > 0}}" bindtap="toggleCart">
+    <view class="cart-left">
+      <text class="cart-count">{{cartCount}}</text>
+      <text class="cart-total">¥{{cartTotal}}</text>
+    </view>
+    <view class="cart-submit" catchtap="submitOrder">去结算</view>
+  </view>
+  <view class="cart-bar empty" wx:else>选好菜点下方结算</view>
+
+  <!-- 购物车弹层 -->
+  <view class="mask" wx:if="{{showCart}}" bindtap="closeCart"></view>
+  <view class="cart-panel" wx:if="{{showCart}}">
+    <view class="cart-item" wx:for="{{cartList}}" wx:key="index">
+      <view class="ci-info">
+        <view class="ci-name">{{item.dishName}}<text class="ci-spec" wx:if="{{item.spec !== '默认'}}">（{{item.spec}}）</text></view>
+        <view class="ci-price">¥{{item.price}}</view>
+      </view>
+      <view class="stepper">
+        <view class="step-btn" data-key="{{item['dishId::spec'] || index}}" data-key-real="{{item.dishId}}::{{item.spec}}" bindtap="onCartMinus">－</view>
+        <text class="step-num">{{item.count}}</text>
+        <view class="step-btn plus" data-key="{{item.dishId}}::{{item.spec}}" bindtap="onCartPlus">＋</view>
+      </view>
+    </view>
+    <view class="cart-footer">
+      <text>合计 ¥{{cartTotal}}（以商户端重算为准）</text>
+      <view class="cart-submit-btn" catchtap="submitOrder">提交订单</view>
+    </view>
+  </view>
+
+  <!-- 规格选择弹层 -->
+  <view class="mask" wx:if="{{specDish}}" bindtap="onSpecCancel"></view>
+  <view class="spec-panel" wx:if="{{specDish}}">
+    <view class="spec-title">选择「{{specDish.name}}」的规格</view>
+    <view class="spec-chips">
+      <view class="chip" wx:for="{{specOptions}}" wx:key="*this" data-spec="{{item}}" bindtap="onSpecPick">{{item}}</view>
+    </view>
+  </view>
+</view>

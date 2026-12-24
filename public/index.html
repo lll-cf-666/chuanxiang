@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>川香小馆 - 在线点单</title>
+    <style>
+        /* ================= 1. 移动端优先（默认样式） ================= */
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            background-color: #f5f5f5;
+            font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+            color: #333;
+            line-height: 1.5;
+            min-height: 100vh;
+            padding-bottom: 100px;
+            transition: background-color 0.3s;
+        }
+
+        .app-container {
+            width: 100%;
+            min-height: 100vh;
+            background-color: #fff;
+            position: relative;
+        }
+
+        /* ================= 2. PC端适配 ================= */
+        @media (min-width: 768px) {
+            body {
+                background-color: #e9ecef;
+                display: flex;
+                justify-content: center;
+                align-items: flex-start;
+                padding: 40px 0 120px 0;
+            }
+            .app-container {
+                max-width: 480px;
+                min-height: auto;
+                border-radius: 24px;
+                box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+                overflow: hidden;
+            }
+            .drawer, .cart-panel, .login-modal {
+                max-width: 480px;
+                left: 50%;
+                transform: translateX(-50%) translateY(100%);
+            }
+            .drawer.active, .cart-panel.active, .login-modal.active {
+                transform: translateX(-50%) translateY(0);
+            }
+            .floating-cart {
+                left: 50%;
+                transform: translateX(calc(-50% + 240px - 60px));
+            }
+        }
+
+        /* ================= 3. 顶部店铺信息 ================= */
+        .shop-header {
+            padding: 20px;
+            background: #fff;
+            border-bottom: 1px solid #f0f0f0;
+            position: sticky; top: 0; z-index: 10;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .shop-title { font-size: 22px; font-weight: 800; color: #1e272e; margin-bottom: 5px; }
+        .shop-desc { font-size: 12px; color: #999; }
+        .refresh-btn {
+            width: 38px; height: 38px; border-radius: 50%; border: 1px solid #eee;
+            background: #fff; cursor: pointer; font-size: 16px; color: #666;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .refresh-btn:active { background: #f5f5f5; }
+        .refresh-btn.spinning { animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ================= 4. 菜品分类折叠 ================= */
+        details { border-bottom: 1px solid #f5f5f5; }
+        summary {
+            padding: 15px 20px;
+            font-size: 16px; font-weight: 700; color: #333;
+            cursor: pointer;
+            display: flex; justify-content: space-between; align-items: center;
+            list-style: none;
+        }
+        summary::-webkit-details-marker { display: none; }
+        summary::after {
+            content: "▼"; font-size: 10px; color: #ccc;
+            transition: transform 0.3s;
+        }
+        details[open] summary::after { transform: rotate(180deg); }
+
+        /* ================= 5. 紧凑型菜品列表 ================= */
+        .dish-list { padding: 0 20px 20px 20px; }
+        .dish-item {
+            display: flex; align-items: center;
+            padding: 15px 0;
+            border-bottom: 1px solid #f9f9f9;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .dish-item:active { background-color: #f9f9f9; }
+        .dish-item:last-child { border-bottom: none; }
+        .dish-item img {
+            width: 80px; height: 80px; object-fit: cover;
+            border-radius: 8px; margin-right: 12px;
+        }
+        .dish-info { flex: 1; display: flex; flex-direction: column; }
+        .dish-name { font-size: 16px; font-weight: 600; color: #333; margin-bottom: 4px; }
+        .dish-desc { font-size: 12px; color: #999; margin-bottom: 6px; }
+        .dish-price { font-size: 15px; font-weight: 800; color: #d63031; }
+        .dish-stock { font-size: 12px; color: #999; margin-left: 6px; font-weight: 400; }
+
+        .sold-out-mask {
+            position: absolute; left: 20px; top: 15px;
+            background: rgba(0,0,0,0.55); color: #fff;
+            font-size: 12px; padding: 2px 8px; border-radius: 4px;
+        }
+        .dish-item.sold-out { opacity: 0.55; }
+        .dish-item { position: relative; }
+
+        .add-btn {
+            width: 28px; height: 28px; border-radius: 50%; background-color: #d63031;
+            color: white; border: none; font-size: 20px; line-height: 1;
+            cursor: pointer; display: flex; justify-content: center; align-items: center;
+            flex-shrink: 0; margin-left: 10px;
+            transition: transform 0.2s, background-color 0.2s;
+        }
+        .add-btn:active { transform: scale(0.85); }
+        .add-btn.success { background-color: #00b894; }
+        .add-btn:disabled { background-color: #ccc; cursor: not-allowed; }
+
+        /* ================= 6. 右下角悬浮购物车 ================= */
+        .floating-cart {
+            position: fixed;
+            bottom: 30px; right: 20px;
+            z-index: 100;
+            display: flex; flex-direction: column; align-items: flex-end;
+            gap: 15px;
+        }
+        /* 桌面宽屏：主体限宽 480 居中，购物车右缘跟随容器右缘内侧 20px（宽度无关的精确锚定） */
+        @media (min-width: 560px) {
+            .floating-cart {
+                left: calc(50% + 220px);  /* 480/2 容器半宽 + 240 半宽基准 - 20 内边距 */
+                right: auto;
+                transform: translateX(-100%);
+            }
+        }
+
+        .cart-icon-btn {
+            width: 60px; height: 60px; border-radius: 50%;
+            background: #d63031; color: #fff;
+            display: flex; justify-content: center; align-items: center;
+            box-shadow: 0 8px 20px rgba(214, 48, 49, 0.4);
+            cursor: pointer; position: relative;
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .cart-icon-btn:hover { transform: scale(1.1); }
+        .cart-icon-btn:active { transform: scale(0.9); }
+        @keyframes bounce {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.3); }
+        }
+        .cart-icon-btn.bounce { animation: bounce 0.4s ease; }
+
+        .cart-icon-btn svg { width: 28px; height: 28px; fill: currentColor; }
+
+        .cart-badge {
+            position: absolute; top: -5px; right: -5px;
+            background: #fff; color: #d63031;
+            font-size: 13px; font-weight: 800;
+            min-width: 22px; height: 22px; border-radius: 11px;
+            display: flex; justify-content: center; align-items: center;
+            border: 2px solid #d63031;
+            transition: transform 0.3s;
+        }
+
+        .checkout-btn-float {
+            background: linear-gradient(135deg, #d63031, #ff6b6b);
+            color: white; border: none;
+            padding: 12px 24px; border-radius: 30px;
+            font-size: 15px; font-weight: 700; cursor: pointer;
+            box-shadow: 0 8px 20px rgba(214, 48, 49, 0.3);
+            display: flex; align-items: center; gap: 8px;
+            opacity: 0; transform: translateY(20px);
+            pointer-events: none;
+            transition: all 0.3s ease;
+        }
+        .checkout-btn-float.active {
+            opacity: 1; transform: translateY(0); pointer-events: auto;
+        }
+        .checkout-btn-float:hover { transform: translateY(-2px); box-shadow: 0 12px 25px rgba(214, 48, 49, 0.4); }
+        .checkout-btn-float:active { transform: scale(0.95); }
+
+        /* ================= 7. 抽屉（详情页） ================= */
+        .drawer-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); display: none; z-index: 500;
+            opacity: 0; transition: opacity 0.3s;
+        }
+        .drawer-overlay.active { display: block; opacity: 1; }
+
+        .drawer {
+            position: fixed; bottom: 0; left: 0; width: 100%;
+            background: #fff; border-radius: 20px 20px 0 0;
+            z-index: 600; transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+            max-height: 85vh; display: flex; flex-direction: column; overflow: hidden;
+            transform: translateY(100%);
+        }
+        .drawer.active { transform: translateY(0); }
+
+        .drawer-close {
+            position: absolute; top: 15px; right: 15px;
+            width: 32px; height: 32px; background: rgba(0,0,0,0.3); color: #fff;
+            border-radius: 50%; display: flex; justify-content: center; align-items: center;
+            font-size: 20px; cursor: pointer; z-index: 10;
+        }
+
+        .drawer-hero-img { width: 100%; height: 220px; object-fit: cover; }
+        .drawer-content { padding: 20px; overflow-y: auto; flex: 1; }
+        .drawer-title { font-size: 22px; font-weight: 800; margin-bottom: 8px; }
+        .drawer-desc { font-size: 14px; color: #666; margin-bottom: 15px; line-height: 1.6; }
+
+        .spec-section { margin-bottom: 20px; }
+        .spec-title { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
+        .spec-options { display: flex; flex-wrap: wrap; gap: 10px; }
+        .spec-btn {
+            padding: 8px 16px; border-radius: 20px; border: 1px solid #eee;
+            background: #f9f9f9; color: #666; font-size: 14px; cursor: pointer; transition: all 0.2s;
+        }
+        .spec-btn.active { background: #ffeaa7; border-color: #fdcb6e; color: #d63031; font-weight: 700; }
+
+        .drawer-footer {
+            padding: 15px 20px; background: #fff; border-top: 1px solid #f0f0f0;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .drawer-price { font-size: 20px; font-weight: 800; color: #d63031; }
+        .drawer-add-btn {
+            background: #d63031; color: #fff; border: none; padding: 12px 30px;
+            border-radius: 25px; font-size: 16px; font-weight: 700; cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .drawer-add-btn:active { transform: scale(0.95); }
+
+        /* ================= 8. 购物车详情面板 ================= */
+        .cart-panel {
+            position: fixed; bottom: 0; left: 0; width: 100%; background: #fff;
+            border-radius: 20px 20px 0 0; z-index: 700;
+            transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+            max-height: 60vh; display: flex; flex-direction: column; transform: translateY(100%);
+        }
+        .cart-panel.active { transform: translateY(0); }
+
+        .cart-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.4); display: none; z-index: 650;
+        }
+        .cart-overlay.active { display: block; }
+
+        .cart-header {
+            padding: 15px 20px; border-bottom: 1px solid #f0f0f0;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .cart-header h3 { font-size: 16px; }
+        .cart-header button { background: none; border: none; font-size: 22px; cursor: pointer; color: #999; }
+
+        .cart-list { padding: 10px 20px; overflow-y: auto; flex: 1; }
+        .cart-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #f9f9f9; }
+        .cart-item-info { flex: 1; }
+        .cart-item-name { font-weight: 600; font-size: 15px; }
+        .cart-item-spec { font-size: 12px; color: #999; margin-top: 4px; }
+        .cart-item-price { color: #d63031; font-weight: 800; margin-right: 15px; }
+
+        .cart-controls { display: flex; align-items: center; gap: 10px; }
+        .cart-controls button {
+            width: 24px; height: 24px; border-radius: 50%; border: 1px solid #ddd;
+            background: #fff; font-size: 14px; cursor: pointer; display: flex; justify-content: center; align-items: center;
+        }
+        .cart-controls button.minus { color: #d63031; }
+        .cart-controls button.plus { background: #d63031; color: #fff; border: none; }
+        .cart-controls span { font-size: 14px; font-weight: 700; min-width: 20px; text-align: center; }
+
+        .cart-footer { padding: 15px 20px; border-top: 1px solid #f0f0f0; display: flex; justify-content: space-between; align-items: center; }
+        .cart-footer .total { font-size: 18px; font-weight: 800; color: #d63031; }
+
+        /* ================= 10. 我的订单 ================= */
+        .my-order-card {
+            border: 1px solid #f0f0f0; border-radius: 12px;
+            padding: 15px; margin-bottom: 12px;
+        }
+        .my-order-card .row1 {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 8px;
+        }
+        .my-order-card .oid { font-weight: 800; font-size: 15px; }
+        .my-order-card .ostatus {
+            font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 10px;
+        }
+        .ostatus.pending  { background: #ffeaa7; color: #d63031; }
+        .ostatus.accepted { background: #74b9ff; color: #fff; }
+        .ostatus.done     { background: #dfe6e9; color: #636e72; }
+        .my-order-card .otime { font-size: 12px; color: #999; margin-bottom: 8px; }
+        .my-order-card .oitems { font-size: 13px; color: #555; line-height: 1.8; }
+        .my-order-card .ototal { text-align: right; font-weight: 800; color: #d63031; margin-top: 8px; }
+        .orders-empty { text-align: center; color: #999; padding: 30px 0; }
+        .orders-login-tip { text-align: center; padding: 20px 0; }
+        .orders-login-tip button {
+            background: #d63031; color: #fff; border: none; border-radius: 8px;
+            padding: 10px 30px; font-size: 14px; font-weight: 700; cursor: pointer;
+        }
+
+        /* ================= 9. 登录弹窗 ================= */
+        .login-modal {
+            position: fixed; bottom: 0; left: 0; width: 100%; background: #fff;
+            border-radius: 20px 20px 0 0; z-index: 800;
+            transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+            padding: 30px 25px; transform: translateY(100%);
+            box-shadow: 0 -10px 40px rgba(0,0,0,0.1);
+        }
+        .login-modal.active { transform: translateY(0); }
+        .login-modal h3 { text-align: center; font-size: 20px; margin-bottom: 20px; color: #333; }
+        .login-modal input {
+            width: 100%; padding: 12px; margin-bottom: 15px;
+            border: 1px solid #eee; border-radius: 10px; font-size: 14px;
+            background: #f9f9f9; outline: none;
+        }
+        .login-modal input:focus { border-color: #d63031; background: #fff; }
+        .login-modal button {
+            width: 100%; padding: 12px; background: #d63031; color: #fff;
+            border: none; border-radius: 10px; font-size: 16px; font-weight: 700; cursor: pointer;
+        }
+        .login-modal button:disabled { background: #ccc; cursor: wait; }
+        .login-modal .login-tip { font-size: 12px; color: #999; text-align: center; margin-top: 10px; }
+        .login-modal .close-btn {
+            position: absolute; top: 15px; right: 20px;
+            background: none; color: #999; font-size: 24px; width: auto; padding: 0;
+        }
+    </style>
+    <style>
+        /* 菜品搜索栏 */
+        .search-bar { display: flex; gap: 8px; padding: 0 20px 12px 20px; }
+        .search-bar input {
+            flex: 1; padding: 10px 16px; border: 1px solid #F0E0DA; border-radius: 22px;
+            font-size: 14px; outline: none; background: #fff;
+        }
+        .search-bar input:focus { border-color: #C0392B; }
+        .search-bar button {
+            width: 38px; height: 38px; border-radius: 50%; border: none;
+            background: #F0E0DA; color: #989898; font-size: 14px; cursor: pointer;
+        }
+        .search-empty { padding: 30px; text-align: center; color: #999; }
+        /* 订单卡片操作按钮 */
+        .order-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
+        .btn-pay-order {
+            background: #00B894; color: #fff; border: none; border-radius: 16px;
+            padding: 6px 16px; font-size: 13px; font-weight: 600; cursor: pointer;
+        }
+        .btn-cancel-order {
+            background: #fff; color: #C0392B; border: 1px solid #C0392B; border-radius: 16px;
+            padding: 6px 16px; font-size: 13px; cursor: pointer;
+        }
+        .ostatus.unpaid { background: #FDEDEC; color: #C0392B; }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <div class="shop-header">
+            <div>
+                <div class="shop-title">川香小馆</div>
+                <div class="shop-desc">营业时间 10:00 - 22:00 | 月售 999+</div>
+            </div>
+            <button class="refresh-btn" id="ordersBtn" title="我的订单" style="margin-right: 8px;" onclick="openMyOrders()">📋</button>
+            <button class="refresh-btn" id="refreshBtn" title="刷新菜单与库存" onclick="loadMenuFromBackend()">⟳</button>
+        </div>
+
+        <div class="search-bar">
+            <input type="text" id="dishSearch" placeholder="搜索菜品，如「肉片」「蛋」"
+                   oninput="onDishSearchInput(this.value)" />
+            <button id="searchClearBtn" title="清空搜索" onclick="clearDishSearch()"
+                    style="display:none;">✕</button>
+        </div>
+
+        <details open>
+            <summary>店家招牌</summary>
+            <div class="dish-list" id="dish-list-container">
+                <!-- 菜品由 JS 从数据库读取后自动生成 -->
+            </div>
+        </details>
+    </div>
+
+    <!-- ================= 右下角悬浮购物车 ================= -->
+    <div class="floating-cart">
+        <button class="checkout-btn-float" id="checkout-btn-float" onclick="openCheckoutModal()">
+            去结算 ¥<span id="float-total">0</span>
+        </button>
+
+        <div class="cart-icon-btn" id="cart-icon-btn" onclick="toggleCartPanel()">
+            <svg viewBox="0 0 24 24"><path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"/></svg>
+            <div class="cart-badge" id="cart-count">0</div>
+        </div>
+    </div>
+
+    <!-- ================= 菜品详情抽屉 ================= -->
+    <div class="drawer-overlay" id="drawerOverlay" onclick="closeDrawer()"></div>
+    <div class="drawer" id="drawer">
+        <div class="drawer-close" onclick="closeDrawer()">×</div>
+        <img class="drawer-hero-img" id="drawer-img" src="" alt="">
+        <div class="drawer-content">
+            <div class="drawer-title" id="drawer-title"></div>
+            <div class="drawer-desc" id="drawer-desc"></div>
+
+            <div class="spec-section" id="drawer-spec-section">
+                <div class="spec-title">选择规格</div>
+                <div class="spec-options" id="drawer-spec-options"></div>
+            </div>
+        </div>
+        <div class="drawer-footer">
+            <div class="drawer-price" id="drawer-price">¥ 0</div>
+            <button class="drawer-add-btn" id="drawer-add-btn" onclick="confirmDrawerAdd(event)">加入购物车</button>
+        </div>
+    </div>
+
+    <!-- ================= 购物车详情面板 ================= -->
+    <div class="cart-overlay" id="cartOverlay" onclick="toggleCartPanel()"></div>
+    <div class="cart-panel" id="cartPanel">
+        <div class="cart-header">
+            <h3>已选商品</h3>
+            <button onclick="toggleCartPanel()">×</button>
+        </div>
+        <div class="cart-list" id="cart-list-container"></div>
+        <div class="cart-footer">
+            <div>合计：<span class="total">¥ <span id="panel-total">0</span></span></div>
+            <button class="checkout-btn-float active" onclick="openCheckoutModal()">去结算</button>
+        </div>
+    </div>
+
+    <!-- ================= 我的订单抽屉 ================= -->
+    <div class="drawer-overlay" id="ordersOverlay" onclick="closeMyOrders()"></div>
+    <div class="drawer" id="myOrdersDrawer">
+        <div class="drawer-close" onclick="closeMyOrders()">×</div>
+        <div class="drawer-content">
+            <div class="drawer-title">我的订单</div>
+            <div id="myOrdersList" style="margin-top: 15px;"></div>
+        </div>
+    </div>
+
+    <!-- ================= 登录弹窗 ================= -->
+    <div class="login-modal" id="loginModal">
+        <button class="close-btn" onclick="closeLoginModal()">×</button>
+        <h3>请先登录</h3>
+        <input type="text" id="loginUsername" placeholder="请输入账号" autocomplete="username">
+        <input type="password" id="loginPassword" placeholder="请输入密码" autocomplete="current-password">
+        <button id="loginBtn" onclick="doLogin()">登 录</button>
+        <div class="login-tip">演示账号：customer / 123456（上线前请在数据库中移除）</div>
+    </div>
+
+    <!-- ================= JavaScript 逻辑 ================= -->
+    <script>
+        'use strict';
+
+        // ================= 1. 数据状态 =================
+        const API_BASE = ''; // 同源部署，相对路径；分开部署时改为 'http://xxx:3000'
+        let cart = JSON.parse(localStorage.getItem('chuanxiang_cart')) || {
+            items: {}, totalPrice: 0, totalCount: 0
+        };
+        let menuCache = [];            // 最新菜单（含真实库存），用于对账与售罄判断
+        let currentDish = { id: null, name: '', price: 0, specs: [], selectedSpec: '', stock: 0 };
+
+        function esc(text) {
+            const div = document.createElement('div');
+            div.textContent = text == null ? '' : String(text);
+            return div.innerHTML;
+        }
+
+        function toMoney(num) {
+            const value = Number(num) || 0;
+            return (Math.round(value * 100) / 100).toFixed(2);
+        }
+
+        // ================= 2. 加载菜单（真实库存）+ 购物车对账 =================
+        // 菜品搜索：300ms 防抖，按关键词请求 /api/dishes?q=（后端 LIKE 参数化）
+        let dishSearchTimer = null;
+
+        function onDishSearchInput(value) {
+            document.getElementById('searchClearBtn').style.display = value ? 'block' : 'none';
+            if (dishSearchTimer) clearTimeout(dishSearchTimer);
+            dishSearchTimer = setTimeout(() => loadMenuFromBackend(), 300);
+        }
+
+        function clearDishSearch() {
+            document.getElementById('dishSearch').value = '';
+            document.getElementById('searchClearBtn').style.display = 'none';
+            if (dishSearchTimer) clearTimeout(dishSearchTimer);
+            loadMenuFromBackend();
+        }
+
+        async function loadMenuFromBackend() {
+            const refreshBtn = document.getElementById('refreshBtn');
+            refreshBtn.classList.add('spinning');
+            try {
+                const q = (document.getElementById('dishSearch').value || '').trim();
+                const response = await fetch(API_BASE + '/api/dishes' + (q ? '?q=' + encodeURIComponent(q) : ''));
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                menuCache = await response.json();
+
+                if (menuCache.length === 0 && q) {
+                    document.getElementById('dish-list-container').innerHTML =
+                        `<div class="search-empty">没有找到「${q.replace(/</g, '&lt;')}」相关的菜，换个词试试</div>`;
+                    updateCartUI();
+                    return;
+                }
+
+                const searching = q.length > 0;
+                // 搜索过滤时跳过对账：结果里看不到的菜不等于下架，
+                // 贸然 reconcileCart 会把购物车里被过滤掉的菜误删
+                if (!searching) reconcileCart();      // 下架移除 / 价格同步 / 库存截断
+                renderMenu();
+                updateCartUI();
+            } catch (error) {
+                console.error('获取菜单失败：', error);
+                document.getElementById('dish-list-container').innerHTML = `
+                    <div style="padding: 30px; text-align: center; color: #999;">
+                        菜单加载失败，请确认后端服务已启动。
+                    </div>
+                `;
+            } finally {
+                refreshBtn.classList.remove('spinning');
+            }
+        }
+
+        /** 用最新菜单修正购物车：下架的移除，价格同步，数量超过库存的截断 */
+        function reconcileCart() {
+            const dishMap = new Map(menuCache.map(d => [Number(d.id), d]));
+            let changed = false;
+
+            for (const key of Object.keys(cart.items)) {
+                const item = cart.items[key];
+                const dish = dishMap.get(Number(item.id));
+                if (!dish) {                       // 已下架
+                    cart.totalPrice -= item.price * item.count;
+                    cart.totalCount -= item.count;
+                    delete cart.items[key];
+                    changed = true;
+                    continue;
+                }
+                if (toMoney(item.price) !== toMoney(dish.price)) {  // 改价同步
+                    cart.totalPrice += (dish.price - item.price) * item.count;
+                    item.price = dish.price;
+                    changed = true;
+                }
+                const stock = Number(dish.stock) || 0;
+                if (stock <= 0) {                  // 售罄移除
+                    cart.totalPrice -= item.price * item.count;
+                    cart.totalCount -= item.count;
+                    delete cart.items[key];
+                    changed = true;
+                } else if (item.count > stock) {   // 超出库存截断
+                    cart.totalPrice -= item.price * (item.count - stock);
+                    cart.totalCount -= (item.count - stock);
+                    item.count = stock;
+                    changed = true;
+                }
+            }
+            if (changed) localStorage.setItem('chuanxiang_cart', JSON.stringify(cart));
+        }
+
+        // 拼图片地址：img_url 若已含路径前缀或为完整 URL 则直接用，否则拼 images/
+        function imgUrlOf(imgUrl) {
+            if (!imgUrl) return '';
+            const v = String(imgUrl);
+            if (/^https?:\/\//i.test(v) || v.includes('/')) return v;
+            return 'images/' + v;
+        }
+
+        // ================= 3. 渲染菜单（DOM API + textContent，防 XSS） =================
+        function renderMenu() {
+            const container = document.getElementById('dish-list-container');
+            container.innerHTML = '';
+
+            menuCache.forEach(dish => {
+                const stock = Number(dish.stock) || 0;
+                const specsArray = dish.specs ? String(dish.specs).split(',').map(s => s.trim()).filter(Boolean) : [];
+                const soldOut = stock <= 0;
+
+                const itemEl = document.createElement('div');
+                itemEl.className = 'dish-item' + (soldOut ? ' sold-out' : '');
+                if (!soldOut) itemEl.onclick = () => openDrawer(dish, specsArray);
+
+                const img = document.createElement('img');
+                img.src = imgUrlOf(dish.img_url);
+                img.alt = dish.name;
+                itemEl.appendChild(img);
+
+                if (soldOut) {
+                    const mask = document.createElement('div');
+                    mask.className = 'sold-out-mask';
+                    mask.textContent = '已售罄';
+                    itemEl.appendChild(mask);
+                }
+
+                const info = document.createElement('div');
+                info.className = 'dish-info';
+                const name = document.createElement('div');
+                name.className = 'dish-name';
+                name.textContent = dish.name;
+                const desc = document.createElement('div');
+                desc.className = 'dish-desc';
+                desc.textContent = dish.name + '，点击查看详情';
+                const price = document.createElement('div');
+                price.className = 'dish-price';
+                price.textContent = '¥ ' + toMoney(dish.price);
+                const stockSpan = document.createElement('span');
+                stockSpan.className = 'dish-stock';
+                stockSpan.textContent = soldOut ? '' : (stock <= 5 ? `仅剩 ${stock} 份` : '');
+                price.appendChild(stockSpan);
+                info.appendChild(name);
+                info.appendChild(desc);
+                info.appendChild(price);
+                itemEl.appendChild(info);
+
+                const addBtn = document.createElement('button');
+                addBtn.className = 'add-btn';
+                addBtn.textContent = soldOut ? '∅' : '+';
+                addBtn.disabled = soldOut;
+                if (!soldOut) {
+                    addBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        openDrawer(dish, specsArray);
+                    };
+                }
+                itemEl.appendChild(addBtn);
+                container.appendChild(itemEl);
+            });
+        }
+
+        // ================= 4. 抽屉逻辑 =================
+        function openDrawer(dish, specs) {
+            currentDish = {
+                id: Number(dish.id),
+                name: dish.name,
+                price: dish.price,
+                specs: specs,
+                selectedSpec: specs && specs.length > 0 ? specs[0] : '默认',
+                stock: Number(dish.stock) || 0
+            };
+
+            document.getElementById('drawer-img').src = imgUrlOf(dish.img_url);
+            document.getElementById('drawer-title').textContent = dish.name;
+            document.getElementById('drawer-desc').textContent = `${dish.name}，库存 ${currentDish.stock} 份。`;
+            document.getElementById('drawer-price').textContent = '¥ ' + toMoney(dish.price);
+
+            const specSection = document.getElementById('drawer-spec-section');
+            const container = document.getElementById('drawer-spec-options');
+
+            if (specs && specs.length > 0) {
+                specSection.style.display = 'block';
+                container.innerHTML = '';
+                specs.forEach(spec => {
+                    const btn = document.createElement('button');
+                    btn.className = 'spec-btn' + (spec === currentDish.selectedSpec ? ' active' : '');
+                    btn.textContent = spec;
+                    btn.onclick = () => {
+                        currentDish.selectedSpec = spec;
+                        container.querySelectorAll('.spec-btn').forEach(b => b.classList.remove('active'));
+                        btn.classList.add('active');
+                    };
+                    container.appendChild(btn);
+                });
+            } else {
+                specSection.style.display = 'none';
+            }
+
+            document.getElementById('drawerOverlay').classList.add('active');
+            document.getElementById('drawer').classList.add('active');
+        }
+
+        function closeDrawer() {
+            document.getElementById('drawerOverlay').classList.remove('active');
+            document.getElementById('drawer').classList.remove('active');
+        }
+
+        function confirmDrawerAdd(event) {
+            addToCart(currentDish.id, currentDish.name, currentDish.price, currentDish.selectedSpec, currentDish.stock, event);
+            closeDrawer();
+        }
+
+        // ================= 5. 购物车核心逻辑（库存以服务端为准） =================
+        function stockOf(dishId) {
+            const dish = menuCache.find(d => Number(d.id) === Number(dishId));
+            return dish ? (Number(dish.stock) || 0) : 0;
+        }
+
+        function addToCart(id, name, price, spec, stock, event) {
+            const key = `${id}_${spec}`;
+            const currentCount = cart.items[key] ? cart.items[key].count : 0;
+
+            if (stock != null && currentCount + 1 > stock) {
+                alert(`抱歉，${name} 库存不足，最多只能点 ${stock} 份。`);
+                return;
+            }
+
+            if (cart.items[key]) {
+                cart.items[key].count++;
+            } else {
+                cart.items[key] = { id, name, spec, price, count: 1 };
+            }
+            cart.totalPrice += price;
+            cart.totalCount++;
+            updateCartUI();
+
+            if (event && event.target) flyToCart(event.target);
+
+            if (event && event.target && event.target.classList.contains('add-btn')) {
+                const btn = event.target;
+                const originalText = btn.innerText;
+                btn.innerText = '✓';
+                btn.classList.add('success');
+                setTimeout(() => {
+                    btn.innerText = originalText;
+                    btn.classList.remove('success');
+                }, 800);
+            }
+
+            const cartIcon = document.getElementById('cart-icon-btn');
+            cartIcon.classList.add('bounce');
+            setTimeout(() => cartIcon.classList.remove('bounce'), 400);
+        }
+
+        function changeCount(key, delta) {
+            const item = cart.items[key];
+            if (!item) return;
+            if (delta > 0) {
+                const stock = stockOf(item.id);
+                if (stock && item.count + 1 > stock) { alert(`抱歉，${item.name} 库存不足。`); return; }
+            }
+            item.count += delta;
+            cart.totalPrice += item.price * delta;
+            cart.totalCount += delta;
+            if (item.count <= 0) delete cart.items[key];
+            updateCartUI();
+            renderCartPanel();
+        }
+
+        function updateCartUI() {
+            document.getElementById('cart-count').innerText = cart.totalCount;
+            document.getElementById('float-total').innerText = toMoney(cart.totalPrice);
+            document.getElementById('panel-total').innerText = toMoney(cart.totalPrice);
+
+            const checkoutFloatBtn = document.getElementById('checkout-btn-float');
+            if (cart.totalCount > 0) {
+                checkoutFloatBtn.classList.add('active');
+            } else {
+                checkoutFloatBtn.classList.remove('active');
+            }
+            localStorage.setItem('chuanxiang_cart', JSON.stringify(cart));
+        }
+
+        // ================= 6. 飞入购物车动画 =================
+        function flyToCart(startElement) {
+            const cartIcon = document.getElementById('cart-icon-btn');
+            const cartRect = cartIcon.getBoundingClientRect();
+            const startRect = startElement.getBoundingClientRect();
+
+            const flyDot = document.createElement('div');
+            flyDot.style.cssText = `
+                position: fixed; width: 12px; height: 12px; border-radius: 50%;
+                background: #d63031; z-index: 9999;
+                left: ${startRect.left + startRect.width / 2 - 6}px;
+                top: ${startRect.top + startRect.height / 2 - 6}px;
+                pointer-events: none;
+                transition: all 0.6s cubic-bezier(0.5, -0.5, 1, 1);
+            `;
+            document.body.appendChild(flyDot);
+
+            requestAnimationFrame(() => {
+                flyDot.style.left = `${cartRect.left + cartRect.width / 2 - 6}px`;
+                flyDot.style.top = `${cartRect.top + cartRect.height / 2 - 6}px`;
+                flyDot.style.opacity = '0.3';
+                flyDot.style.transform = 'scale(0.5)';
+            });
+
+            setTimeout(() => flyDot.remove(), 600);
+        }
+
+        // ================= 7. 购物车详情面板 =================
+        function toggleCartPanel() {
+            const panel = document.getElementById('cartPanel');
+            const overlay = document.getElementById('cartOverlay');
+            if (cart.totalCount === 0) return;
+            panel.classList.toggle('active');
+            overlay.classList.toggle('active');
+            if (panel.classList.contains('active')) renderCartPanel();
+        }
+
+        function renderCartPanel() {
+            const container = document.getElementById('cart-list-container');
+            container.innerHTML = '';
+            for (let key in cart.items) {
+                const item = cart.items[key];
+                const div = document.createElement('div');
+                div.className = 'cart-item';
+
+                const info = document.createElement('div');
+                info.className = 'cart-item-info';
+                const nameDiv = document.createElement('div');
+                nameDiv.className = 'cart-item-name';
+                nameDiv.textContent = item.name;          // textContent，防 XSS
+                const specDiv = document.createElement('div');
+                specDiv.className = 'cart-item-spec';
+                specDiv.textContent = '规格：' + item.spec;
+                info.appendChild(nameDiv);
+                info.appendChild(specDiv);
+
+                const priceDiv = document.createElement('div');
+                priceDiv.className = 'cart-item-price';
+                priceDiv.textContent = '¥ ' + toMoney(item.price * item.count);
+
+                const controls = document.createElement('div');
+                controls.className = 'cart-controls';
+                const minusBtn = document.createElement('button');
+                minusBtn.className = 'minus';
+                minusBtn.textContent = '-';
+                minusBtn.onclick = () => changeCount(key, -1);
+                const countSpan = document.createElement('span');
+                countSpan.textContent = item.count;
+                const plusBtn = document.createElement('button');
+                plusBtn.className = 'plus';
+                plusBtn.textContent = '+';
+                plusBtn.onclick = () => changeCount(key, 1);
+                controls.appendChild(minusBtn);
+                controls.appendChild(countSpan);
+                controls.appendChild(plusBtn);
+
+                div.appendChild(info);
+                div.appendChild(priceDiv);
+                div.appendChild(controls);
+                container.appendChild(div);
+            }
+        }
+
+        // ================= 8.5 我的订单 =================
+        function statusClassOf(status) {
+            if (status === '待支付') return 'unpaid';
+            if (status === '待接单') return 'pending';
+            if (status === '已接单') return 'accepted';
+            if (status === '已取消') return 'cancelled';
+            return 'done';
+        }
+
+        async function openMyOrders() {
+            const token = localStorage.getItem('customerToken');
+            if (!token) {
+                openLoginModal();
+                return;
+            }
+            document.getElementById('ordersOverlay').classList.add('active');
+            document.getElementById('myOrdersDrawer').classList.add('active');
+            await loadMyOrders();
+        }
+
+        function closeMyOrders() {
+            document.getElementById('ordersOverlay').classList.remove('active');
+            document.getElementById('myOrdersDrawer').classList.remove('active');
+        }
+
+        async function loadMyOrders() {
+            const listEl = document.getElementById('myOrdersList');
+            const token = localStorage.getItem('customerToken');
+            if (!token) {
+                listEl.innerHTML = '<div class="orders-login-tip"><button onclick="closeMyOrders(); openLoginModal();">先登录查看订单</button></div>';
+                return;
+            }
+            try {
+                const res = await fetch(API_BASE + '/api/my/orders', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                if (res.status === 401 || res.status === 403) {
+                    localStorage.removeItem('customerToken');
+                    listEl.innerHTML = '<div class="orders-login-tip"><button onclick="closeMyOrders(); openLoginModal();">登录已过期，请重新登录</button></div>';
+                    return;
+                }
+                const data = await res.json();
+                const orders = data.orders || [];
+                if (orders.length === 0) {
+                    listEl.innerHTML = '<div class="orders-empty">还没有订单，去点第一单吧 🍜</div>';
+                    return;
+                }
+                listEl.innerHTML = '';
+                orders.forEach(order => {
+                    const card = document.createElement('div');
+                    card.className = 'my-order-card';
+
+                    const row1 = document.createElement('div');
+                    row1.className = 'row1';
+                    const oid = document.createElement('div');
+                    oid.className = 'oid';
+                    oid.textContent = '订单 #' + order.id;
+                    const st = document.createElement('div');
+                    st.className = 'ostatus ' + statusClassOf(order.status);
+                    st.textContent = order.status;
+                    row1.appendChild(oid);
+                    row1.appendChild(st);
+
+                    const time = document.createElement('div');
+                    time.className = 'otime';
+                    time.textContent = order.create_time ? new Date(order.create_time).toLocaleString() : '-';
+
+                    const items = document.createElement('div');
+                    items.className = 'oitems';
+                    (order.items || []).forEach(it => {
+                        const line = document.createElement('div');
+                        line.textContent = `${it.name}（${it.spec}）× ${it.count} = ¥${toMoney(it.price * it.count)}`;
+                        items.appendChild(line);
+                    });
+                    if (!order.items || order.items.length === 0) {
+                        items.textContent = '共 ' + (order.item_count || 0) + ' 件商品';
+                    }
+
+                    const total = document.createElement('div');
+                    total.className = 'ototal';
+                    total.textContent = '合计 ¥' + toMoney(order.total_price);
+
+                    card.appendChild(row1);
+                    card.appendChild(time);
+                    card.appendChild(items);
+                    card.appendChild(total);
+
+                    // 操作按钮：待支付去支付；待支付/待接单可取消
+                    if (order.status === '待支付' || order.status === '待接单') {
+                        const actions = document.createElement('div');
+                        actions.className = 'order-actions';
+                        if (order.status === '待支付') {
+                            const payBtn = document.createElement('button');
+                            payBtn.className = 'btn-pay-order';
+                            payBtn.textContent = '去支付 ¥' + toMoney(order.total_price);
+                            payBtn.onclick = () => payOrder(order.id);
+                            actions.appendChild(payBtn);
+                        }
+                        const cancelBtn = document.createElement('button');
+                        cancelBtn.className = 'btn-cancel-order';
+                        cancelBtn.textContent = '取消订单';
+                        cancelBtn.onclick = () => cancelMyOrder(order.id, order.status);
+                        actions.appendChild(cancelBtn);
+                        card.appendChild(actions);
+                    }
+                    listEl.appendChild(card);
+                });
+            } catch (err) {
+                listEl.innerHTML = '<div class="orders-empty">加载失败，请确认后端已启动</div>';
+            }
+        }
+
+        // ================= 模拟支付 + 取消（与小程序同一套接口） =================
+        // 真实上线时换 wx.requestPayment / 微信收银台，状态机不变
+        async function payOrder(orderId) {
+            const token = localStorage.getItem('customerToken');
+            if (!token) { openLoginModal(); return; }
+            try {
+                const res = await fetch(API_BASE + '/api/pay', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                    body: JSON.stringify({ orderId })
+                });
+                const data = await res.json();
+                if (data.code === 200) {
+                    alert('✅ 支付成功！\n交易号：' + (data.payTxnNo || '-') + '\n商家已接单准备中');
+                    loadMyOrders();
+                } else {
+                    alert('支付失败：' + (data.error || data.message || '未知错误'));
+                    loadMyOrders();
+                }
+            } catch (err) {
+                alert('网络错误，请确认后端服务已启动。');
+            }
+        }
+
+        async function cancelMyOrder(orderId, status) {
+            const tip = status === '待支付' ? '这单还没付款，取消后将直接关闭。' : '确定取消这单吗？支付金额将原路退回。';
+            if (!confirm(tip)) return;
+            const token = localStorage.getItem('customerToken');
+            if (!token) { openLoginModal(); return; }
+            try {
+                const res = await fetch(API_BASE + '/api/cancel', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                    body: JSON.stringify({ orderId })
+                });
+                const data = await res.json();
+                if (data.code === 200) {
+                    alert('已取消，库存已返还');
+                    loadMenuFromBackend();
+                    loadMyOrders();
+                } else {
+                    alert('取消失败：' + (data.error || data.message || '未知错误'));
+                    loadMyOrders();
+                }
+            } catch (err) {
+                alert('网络错误，请确认后端服务已启动。');
+            }
+        }
+
+        // ================= 8. 登录弹窗逻辑 =================
+        function openLoginModal() {
+            document.getElementById('loginModal').classList.add('active');
+        }
+
+        function closeLoginModal() {
+            document.getElementById('loginModal').classList.remove('active');
+        }
+
+        async function doLogin() {
+            const username = document.getElementById('loginUsername').value.trim();
+            const password = document.getElementById('loginPassword').value;
+            const loginBtn = document.getElementById('loginBtn');
+
+            if (!username || !password) { alert('请输入账号和密码'); return; }
+
+            loginBtn.disabled = true;
+            try {
+                const response = await fetch(API_BASE + '/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                const data = await response.json();
+
+                if (data.code === 200) {
+                    localStorage.setItem('customerToken', data.token);
+                    localStorage.setItem('customerNickname', data.nickname);
+                    closeLoginModal();
+                    alert(`✅ 登录成功，欢迎 ${data.nickname}！请再次点击"去结算"。`);
+                } else {
+                    alert('登录失败：' + (data.error || '账号或密码错误'));
+                }
+            } catch (error) {
+                alert('网络错误，请确认后端服务已启动。');
+            } finally {
+                loginBtn.disabled = false;
+            }
+        }
+
+        // ================= 9. 结算逻辑（带 Token 下单，金额以后端重算为准） =================
+        async function openCheckoutModal() {
+            if (cart.totalCount === 0) return;
+
+            const token = localStorage.getItem('customerToken');
+            if (!token) {
+                openLoginModal();
+                return;
+            }
+
+            document.getElementById('cartPanel').classList.remove('active');
+            document.getElementById('cartOverlay').classList.remove('active');
+
+            const orderItems = Object.values(cart.items).map(item => ({
+                dish_id: item.id,
+                spec: item.spec,
+                count: item.count
+            }));
+            const displayTotal = toMoney(cart.totalPrice); // 仅用于提示展示
+
+            try {
+                const response = await fetch(API_BASE + '/api/order', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify({ items: orderItems })
+                });
+                const result = await response.json();
+
+                if (result.code === 200) {
+                    const pickup = result.pickupNo ? `\n🎫 取餐号：${result.pickupNo}` : '';
+                    const goPay = confirm(`🧾 订单已提交！\n订单号：${result.orderId}${pickup}\n应付：¥${toMoney(result.totalPrice)}\n\n完成支付后商家立即开做。现在去支付吗？`);
+                    cart = { items: {}, totalPrice: 0, totalCount: 0 };
+                    updateCartUI();
+                    localStorage.removeItem('chuanxiang_cart');
+                    loadMenuFromBackend(); // 下单成功后刷新最新库存
+                    if (goPay) openMyOrders(); // 打开订单抽屉，卡片上有「去支付」按钮
+                } else {
+                    if (result.error && result.error.includes('Token')) {
+                        localStorage.removeItem('customerToken');
+                        openLoginModal();
+                    } else {
+                        // 库存不足等业务提示直接展示
+                        alert('下单失败：' + (result.error || result.message || '未知错误'));
+                        loadMenuFromBackend(); // 失败也刷新，同步最新库存
+                    }
+                }
+            } catch (error) {
+                console.error('下单失败：', error);
+                alert('网络错误，请确认后端服务已启动。');
+            }
+        }
+
+        // ================= 初始化 =================
+        updateCartUI();
+        loadMenuFromBackend();
+        // 每 60 秒自动对账一次（库存/下架同步）
+        setInterval(loadMenuFromBackend, 60 * 1000);
+    </script>
+</body>
+</html>

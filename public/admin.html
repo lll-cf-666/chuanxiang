@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>川香小馆 - 商家后台</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: #f5f5f5;
+            padding: 20px;
+            color: #333;
+        }
+        .container { max-width: 900px; margin: 0 auto; }
+
+        /* 登录页 */
+        .login-box {
+            max-width: 360px;
+            margin: 100px auto;
+            background: #fff;
+            padding: 40px 30px;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.08);
+        }
+        .login-box h1 { text-align: center; font-size: 24px; margin-bottom: 25px; color: #d63031; }
+        .login-box input {
+            width: 100%; padding: 12px; margin-bottom: 15px;
+            border: 1px solid #ddd; border-radius: 8px; font-size: 14px;
+        }
+        .login-box button {
+            width: 100%; padding: 12px; background: #d63031; color: #fff;
+            border: none; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer;
+        }
+        .login-box button:disabled { background: #ccc; cursor: wait; }
+        .login-box .error { color: #d63031; font-size: 13px; text-align: center; margin-top: 10px; }
+
+        /* 订单页 */
+        .header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 20px; background: #fff; border-radius: 12px;
+            margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+        .header h1 { font-size: 20px; }
+        .header .user-info { font-size: 14px; color: #666; }
+        .header button {
+            padding: 8px 16px; background: #f1f2f6; border: none;
+            border-radius: 6px; cursor: pointer; font-size: 13px;
+        }
+
+        .stats {
+            display: flex; gap: 15px; margin-bottom: 20px;
+        }
+        .stat-card {
+            flex: 1; background: #fff; padding: 20px; border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05); text-align: center;
+        }
+        .stat-card .num { font-size: 28px; font-weight: 800; color: #d63031; }
+        .stat-card .label { font-size: 13px; color: #999; margin-top: 5px; }
+
+        /* 手机窄屏：统计卡 5 连排会溢出，改两列网格；卡片内数字与标签改横排 */
+        @media (max-width: 640px) {
+            body { padding: 10px; }
+            .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+            .stat-card { padding: 12px; display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+            .stat-card .num { font-size: 22px; }
+            .stat-card .label { margin-top: 0; }
+            .header { flex-wrap: wrap; gap: 8px; padding: 14px; }
+            .header h1 { font-size: 17px; }
+        }
+
+        .order-list { display: flex; flex-direction: column; gap: 15px; }
+        .order-card {
+            background: #fff; border-radius: 12px; padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            border-left: 4px solid #d63031;
+        }
+        .order-card.done { border-left-color: #00b894; opacity: 0.7; }
+        .order-card.cancelled { border-left-color: #b2bec3; opacity: 0.55; }
+        .order-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #f0f0f0;
+        }
+        .order-header .order-id { font-weight: 800; font-size: 16px; }
+        .order-header .status {
+            padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 700;
+        }
+        .status.pending { background: #ffeaa7; color: #d63031; }
+        .status.accepted { background: #74b9ff; color: #fff; }
+        .status.done { background: #dfe6e9; color: #636e72; }
+        .status.cancelled { background: #f1f2f6; color: #b2bec3; }
+
+        /* WebSocket 实时新单提醒条 */
+        .ws-toast {
+            position: fixed; top: 18px; left: 50%; transform: translate(-50%, -140%);
+            background: #d63031; color: #fff; padding: 14px 26px; border-radius: 12px;
+            font-size: 15px; font-weight: 700; box-shadow: 0 8px 30px rgba(214,48,49,0.45);
+            transition: transform .35s ease; z-index: 999; pointer-events: none;
+        }
+        .ws-toast.show { transform: translate(-50%, 0); }
+        .ws-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+                  background: #00b894; margin-right: 8px; }
+        .ws-dot.off { background: #b2bec3; }
+
+        /* 菜品库存管理 */
+        .stock-panel {
+            background: #fff; border-radius: 12px; padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 20px;
+        }
+        .stock-head { font-size: 16px; font-weight: 800; margin-bottom: 14px; }
+        .stock-tip { font-size: 12px; color: #999; font-weight: 400; margin-left: 8px; }
+        .stock-row {
+            display: flex; align-items: center; gap: 10px;
+            padding: 10px 0; border-bottom: 1px solid #f0f0f0; flex-wrap: wrap;
+        }
+        .stock-row:last-child { border-bottom: none; }
+        .stock-name { flex: 1; font-size: 14px; font-weight: 600; min-width: 90px; }
+        .stock-num { font-size: 14px; font-weight: 800; color: #d63031; min-width: 92px; }
+        .stock-num.zero { color: #b2bec3; }
+        .stock-btn {
+            padding: 6px 12px; border: 1px solid #d63031; color: #d63031; background: #fff;
+            border-radius: 6px; font-size: 13px; cursor: pointer; font-weight: 700;
+        }
+        .stock-btn:hover { background: #d63031; color: #fff; }
+        .stock-input { width: 70px; padding: 6px; border: 1px solid #ddd; border-radius: 6px;
+                       font-size: 13px; text-align: center; }
+        .stock-set { padding: 6px 12px; background: #0984e3; color: #fff; border: none;
+                     border-radius: 6px; font-size: 13px; cursor: pointer; font-weight: 700; }
+
+        .order-meta { font-size: 13px; color: #999; margin-bottom: 12px; }
+        .order-items { margin-bottom: 15px; }
+        .order-items .item {
+            display: flex; justify-content: space-between;
+            padding: 6px 0; font-size: 14px; color: #555;
+        }
+        .order-total {
+            text-align: right; font-size: 18px; font-weight: 800;
+            color: #d63031; margin-bottom: 15px;
+        }
+        .order-actions { display: flex; gap: 10px; justify-content: flex-end; }
+        .order-actions button {
+            padding: 8px 20px; border: none; border-radius: 6px;
+            font-size: 14px; font-weight: 700; cursor: pointer;
+        }
+        .btn-accept { background: #d63031; color: #fff; }
+        .btn-complete { background: #00b894; color: #fff; }
+        .btn-disabled { background: #dfe6e9; color: #b2bec3; cursor: not-allowed; }
+
+        .empty-tip { text-align: center; color: #999; padding: 40px 0; }
+        .auto-refresh-tip { font-size: 12px; color: #999; text-align: center; margin-bottom: 15px; }
+
+        /* 取餐号徽章 + 叫号按钮 */
+        .pickup-badge {
+            display: inline-block; background: #fff3e0; color: #e67e22;
+            font-weight: 800; font-size: 15px; padding: 3px 12px;
+            border-radius: 10px; margin-left: 10px; letter-spacing: 1px;
+        }
+        .btn-call { background: #e67e22; color: #fff; }
+
+        /* 取餐叫号大屏横幅（模拟出餐口大屏） */
+        .call-banner {
+            position: fixed; inset: 0; background: rgba(20, 20, 30, 0.92);
+            display: none; align-items: center; justify-content: center;
+            flex-direction: column; z-index: 1000; color: #fff; text-align: center;
+        }
+        .call-banner.show { display: flex; }
+        .call-banner .cb-label { font-size: 26px; color: #ffd166; letter-spacing: 8px; margin-bottom: 18px; }
+        .call-banner .cb-no { font-size: 120px; font-weight: 900; color: #ff6b6b;
+                              letter-spacing: 6px; text-shadow: 0 0 40px rgba(255,107,107,0.6); }
+        .call-banner .cb-sub { font-size: 20px; margin-top: 18px; color: #dfe6e9; }
+        .call-banner .cb-close { margin-top: 30px; font-size: 14px; color: #999; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="app">
+
+    <!-- ============ 登录页 ============ -->
+    <div class="login-box" id="loginBox">
+        <h1>商家后台登录</h1>
+        <input type="text" id="username" placeholder="请输入账号" autocomplete="username">
+        <input type="password" id="password" placeholder="请输入密码" autocomplete="current-password">
+        <button id="loginBtn" onclick="login()">登 录</button>
+        <div class="error" id="loginError"></div>
+        <div style="font-size: 12px; color: #999; text-align: center; margin-top: 10px;">
+            演示账号：admin / 123456（上线前请在数据库中移除）
+        </div>
+    </div>
+
+    <!-- 实时新单提醒条（WS 推送触发，平时藏在屏幕外） -->
+    <div id="wsToast" class="ws-toast"></div>
+
+    <!-- 取餐叫号大屏横幅 -->
+    <div id="callBanner" class="call-banner" onclick="hideCallBanner()">
+        <div class="cb-label">取 餐 叫 号</div>
+        <div class="cb-no" id="cbNo">A000</div>
+        <div class="cb-sub">请到取餐口取餐</div>
+        <div class="cb-close">点击任意处关闭</div>
+    </div>
+
+    <!-- ============ 订单管理页 ============ -->
+    <div id="adminPanel" style="display: none;">
+        <div class="header">
+            <h1>🍜 川香小馆 · 订单管理</h1>
+            <div class="user-info"><span id="wsDot" class="ws-dot off" title="实时推送连接状态"></span>欢迎，<span id="nickname"></span></div>
+            <button onclick="logout()">退出登录</button>
+        </div>
+
+        <div class="stats">
+            <div class="stat-card">
+                <div class="num" id="totalOrders">0</div>
+                <div class="label">总订单</div>
+            </div>
+            <div class="stat-card">
+                <div class="num" id="pendingOrders">0</div>
+                <div class="label">待接单</div>
+            </div>
+            <div class="stat-card">
+                <div class="num" id="totalRevenue">¥0</div>
+                <div class="label">总营业额</div>
+            </div>
+            <div class="stat-card">
+                <div class="num" id="todayRevenue">¥0</div>
+                <div class="label">今日营收</div>
+            </div>
+            <div class="stat-card">
+                <div class="num" id="avgRating">★-</div>
+                <div class="label">平均评分</div>
+            </div>
+        </div>
+
+        <div class="auto-refresh-tip">页面每 30 秒自动刷新订单 · 新单由 WebSocket 实时推送</div>
+
+        <!-- ============ 近 7 日营收趋势（纯 CSS 条形图） ============ -->
+        <div class="stock-panel">
+            <div class="stock-head">📊 近 7 日营收趋势 <span class="stock-tip">只统计「已完成」订单；当晚完成订单后柱子实时长高</span></div>
+            <div id="trendChart" style="display:flex; align-items:flex-end; gap:14px; height:130px; padding: 10px 6px 0;"></div>
+        </div>
+
+        <!-- ============ 新增菜品 ============ -->
+        <div class="stock-panel">
+            <div class="stock-head">➕ 新增菜品 <span class="stock-tip">上架即进菜单，顾客端刷新即见；价格与库存后端校验</span>
+                <button class="btn-mini" id="addDishToggle" onclick="toggleAddDish()">展开</button></div>
+            <div id="addDishForm" style="display:none; padding: 8px 4px;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <input id="ndName" placeholder="菜名（必填）" style="width:130px; padding:6px 8px; border:1px solid #ddd; border-radius:6px;">
+                    <input id="ndPrice" type="number" step="0.01" min="0.01" placeholder="价格 ¥" style="width:80px; padding:6px 8px; border:1px solid #ddd; border-radius:6px;">
+                    <input id="ndStock" type="number" min="0" placeholder="库存(默认30)" style="width:110px; padding:6px 8px; border:1px solid #ddd; border-radius:6px;">
+                    <input id="ndSpecs" placeholder="规格：微辣,中辣（可空）" style="width:150px; padding:6px 8px; border:1px solid #ddd; border-radius:6px;">
+                    <button class="btn-mini" style="background:#c0392b; color:#fff;" onclick="addDish()">上架</button>
+                </div>
+                <div id="addDishMsg" style="font-size:12px; color:#c0392b; margin-top:6px; min-height:16px;"></div>
+            </div>
+        </div>
+
+        <!-- ============ 菜品库存管理 ============ -->
+        <div class="stock-panel">
+            <div class="stock-head">📦 菜品库存管理 <span class="stock-tip">补货点 +，售罄自动置灰；数字可改后点「设定」精确校准</span></div>
+            <div id="stockList" class="stock-list"></div>
+        </div>
+
+        <div class="order-list" id="orderList"></div>
+    </div>
+
+</div>
+
+<script>
+    'use strict';
+
+    const API_BASE = ''; // 同源部署，相对路径
+    const TOKEN_KEY = 'adminToken';
+    const NICK_KEY = 'adminNickname';
+
+    // HTML 转义：所有动态内容输出前必须过这道（防 XSS）
+    function esc(text) {
+        if (text == null) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    // ================= 1. 登录逻辑 =================
+    async function login() {
+        const username = document.getElementById('username').value.trim();
+        const password = document.getElementById('password').value;
+        const loginBtn = document.getElementById('loginBtn');
+        const errorEl = document.getElementById('loginError');
+
+        if (!username || !password) {
+            errorEl.innerText = '请输入账号和密码';
+            return;
+        }
+
+        loginBtn.disabled = true;
+        try {
+            const res = await fetch(API_BASE + '/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            const data = await res.json();
+
+            if (data.code === 200 && data.role === 'merchant') {
+                localStorage.setItem(TOKEN_KEY, data.token);
+                localStorage.setItem(NICK_KEY, data.nickname);
+                showAdminPanel();
+            } else if (data.role === 'customer') {
+                errorEl.innerText = '您是顾客，无法登录商家后台';
+            } else {
+                errorEl.innerText = data.error || '登录失败';
+            }
+        } catch (err) {
+            errorEl.innerText = '网络错误，请确认后端已启动';
+        } finally {
+            loginBtn.disabled = false;
+        }
+    }
+
+    function logout() {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(NICK_KEY);
+        location.reload();
+    }
+
+    // ================= 2. 显示商家面板 =================
+    function showAdminPanel() {
+        const token = localStorage.getItem(TOKEN_KEY);
+        if (!token) return;
+
+        document.getElementById('loginBox').style.display = 'none';
+        document.getElementById('adminPanel').style.display = 'block';
+        document.getElementById('nickname').innerText = localStorage.getItem(NICK_KEY) || '商家';
+
+        loadOrders();
+        loadStocks();
+    }
+
+    // ================= 3. 加载订单 =================
+    async function loadOrders() {
+        const token = localStorage.getItem(TOKEN_KEY);
+        try {
+            const res = await fetch(API_BASE + '/api/admin/orders?page=1&pageSize=50', {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            if (res.status === 401 || res.status === 403) {
+                logout();
+                return;
+            }
+            const data = await res.json();
+            if (data.error) {
+                alert(data.error);
+                return;
+            }
+            renderOrders(data.orders);
+            loadStats();
+        } catch (err) {
+            console.error('加载订单失败：', err);
+        }
+    }
+
+    // ================= 3. 经营统计（今日营收 + 平均评分 + 7日趋势） =================
+    async function loadStats() {
+        const token = localStorage.getItem(TOKEN_KEY);
+        try {
+            const res = await fetch(API_BASE + '/api/admin/stats', {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            const s = await res.json();
+            document.getElementById('todayRevenue').innerText = '¥' + Number(s.todayRevenue || 0).toFixed(2);
+            document.getElementById('avgRating').innerText = Number(s.reviewCount) > 0
+                ? '★' + Number(s.avgRating).toFixed(1) : '★-';
+            document.getElementById('avgRating').title = s.reviewCount > 0
+                ? s.reviewCount + ' 条评价，好评率 ' + s.goodRate + '%' : '暂无评价';
+            renderTrend(s.trend7 || []);
+        } catch (err) {
+            console.error('加载统计失败：', err);
+        }
+    }
+
+    // 近 7 日营收条形图：柱高按最大营收归一化，纯 CSS 零依赖
+    function renderTrend(trend) {
+        const el = document.getElementById('trendChart');
+        if (!trend.length) { el.innerHTML = '<div style="color:#999;font-size:13px;">暂无数据</div>'; return; }
+        const max = Math.max(...trend.map(t => t.revenue), 0.01);
+        el.innerHTML = trend.map(t => {
+            const h = Math.max(4, Math.round(t.revenue / max * 92));
+            return `<div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%;">
+                <div style="font-size:11px; color:#636e72; margin-bottom:3px;">${t.revenue > 0 ? '¥' + t.revenue : ''}</div>
+                <div style="width:70%; height:${h}px; background:linear-gradient(180deg,#e17055,#c0392b); border-radius:6px 6px 0 0;"></div>
+                <div style="font-size:11px; color:#999; margin-top:5px;">${esc(t.day)}</div>
+            </div>`;
+        }).join('');
+    }
+
+    // ================= 4. 渲染订单（所有动态内容经 esc() 转义） =================
+    function renderOrders(orders) {
+        const container = document.getElementById('orderList');
+        container.innerHTML = '';
+
+        if (!orders || orders.length === 0) {
+            container.innerHTML = '<div class="empty-tip">暂无订单</div>';
+            document.getElementById('totalOrders').innerText = '0';
+            document.getElementById('pendingOrders').innerText = '0';
+            document.getElementById('totalRevenue').innerText = '¥0.00';
+            return;
+        }
+
+        let totalRevenue = 0;
+        let pendingCount = 0;
+
+        orders.forEach(order => {
+            if (order.status === '已完成') totalRevenue += parseFloat(order.total_price) || 0;
+            if (order.status === '待接单') pendingCount++;
+
+            const isDone = order.status === '已完成';
+            const isCancelled = order.status === '已取消';
+            const statusClass = order.status === '待接单' ? 'pending'
+                              : order.status === '已接单' ? 'accepted'
+                              : order.status === '已取消' ? 'cancelled'
+                              : 'done';
+
+            const itemsHtml = (order.items || []).map(item => `
+                <div class="item">
+                    <span>${esc(item.dish_name || '已下架菜品')} (${esc(item.spec || '默认')}) x ${Number(item.count) || 0}</span>
+                    <span>¥${(Number(item.price) * Number(item.count) || 0).toFixed(2)}</span>
+                </div>
+            `).join('');
+
+            const createTime = order.create_time ? new Date(order.create_time).toLocaleString() : '-';
+            const totalPrice = (parseFloat(order.total_price) || 0).toFixed(2);
+
+            const card = document.createElement('div');
+            card.className = 'order-card' + (isDone ? ' done' : '') + (isCancelled ? ' cancelled' : '');
+            card.innerHTML = `
+                <div class="order-header">
+                    <div class="order-id">订单 #${Number(order.id) || '?'}<span class="pickup-badge">${esc(order.pickupNo || ('A' + String(order.id).padStart(3, '0')))}</span></div>
+                    <div class="status ${statusClass}">${esc(order.status)}</div>
+                </div>
+                <div class="order-meta">
+                    顾客：${esc(order.customer_name || '匿名')} | 下单时间：${esc(createTime)}
+                </div>
+                <div class="order-items">${itemsHtml}</div>
+                <div class="order-total">合计：¥${totalPrice}</div>
+                <div class="order-actions">
+                    ${order.status === '待接单' ? `<button class="btn-accept" onclick="acceptOrder(${Number(order.id)})">接 单</button>` : ''}
+                    ${order.status === '已接单' ? `<button class="btn-complete" onclick="completeOrder(${Number(order.id)})">完成订单</button>
+                    <button class="btn-call" onclick="callNumber(${Number(order.id)})">📢 叫号</button>` : ''}
+                    ${order.status === '已完成' ? `<button class="btn-disabled">已完成</button>` : ''}
+                    ${order.status === '已取消' ? `<button class="btn-disabled">顾客已取消</button>` : ''}
+                </div>
+            `;
+            container.appendChild(card);
+        });
+
+        document.getElementById('totalOrders').innerText = orders.length;
+        document.getElementById('pendingOrders').innerText = pendingCount;
+        document.getElementById('totalRevenue').innerText = '¥' + totalRevenue.toFixed(2);
+    }
+
+    // ================= 5. 接单 / 完成订单 =================
+    // 后端有状态机：已完成订单不能被重复接单，冲突会返回 409 提示
+    async function acceptOrder(orderId) {
+        await orderAction('accept', orderId);
+    }
+
+    async function completeOrder(orderId) {
+        await orderAction('complete', orderId);
+    }
+
+    async function orderAction(action, orderId) {
+        const token = localStorage.getItem(TOKEN_KEY);
+        try {
+            const res = await fetch(API_BASE + '/api/admin/order/' + action, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                body: JSON.stringify({ orderId })
+            });
+            const data = await res.json();
+            if (data.code === 200) {
+                loadOrders();
+            } else {
+                alert(data.error || '操作失败');
+                loadOrders();
+            }
+        } catch (err) {
+            alert('网络错误，请确认后端已启动');
+        }
+    }
+
+    // ================= 6. 取餐叫号 =================
+    async function callNumber(orderId) {
+        const token = localStorage.getItem(TOKEN_KEY);
+        try {
+            const res = await fetch(API_BASE + '/api/admin/call-number', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                body: JSON.stringify({ orderId })
+            });
+            const data = await res.json();
+            if (data.code === 200) {
+                showCallBanner(data.pickupNo); // 本窗口立即弹；其他窗口走 WS 广播
+            } else {
+                alert(data.error || '叫号失败');
+            }
+        } catch (err) {
+            alert('网络错误，请确认后端已启动');
+        }
+    }
+
+    function showCallBanner(no) {
+        document.getElementById('cbNo').innerText = no;
+        document.getElementById('callBanner').classList.add('show');
+        beep(); // 叫号提示音（880/1320Hz 双声）
+        clearTimeout(showCallBanner._t);
+        showCallBanner._t = setTimeout(hideCallBanner, 8000); // 8s 自动收起
+    }
+
+    function hideCallBanner() {
+        document.getElementById('callBanner').classList.remove('show');
+    }
+
+    // ================= 7. WebSocket 实时推送 =================
+    // 主通道：新单/状态变更毫秒级到达；30s 轮询保留作降级兜底
+    let ws = null;
+    let wsRetryTimer = null;
+
+    function connectWs() {
+        if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        ws = new WebSocket(proto + '//' + location.host + '/ws?token=' + encodeURIComponent(localStorage.getItem(TOKEN_KEY) || ''));
+
+        ws.onopen = () => {
+            document.getElementById('wsDot').classList.remove('off');
+        };
+        ws.onclose = () => {
+            document.getElementById('wsDot').classList.add('off');
+            clearTimeout(wsRetryTimer);
+            wsRetryTimer = setTimeout(connectWs, 5000); // 断线 5s 自动重连
+        };
+        ws.onerror = () => { try { ws.close(); } catch (e) {} };
+        ws.onmessage = (ev) => {
+            let msg;
+            try { msg = JSON.parse(ev.data); } catch (e) { return; }
+            if (msg.type === 'new_order') showNewOrderToast(msg.payload);
+            if (msg.type === 'new_order' || msg.type === 'order_update') { loadOrders(); loadStats(); } // 完成订单后营收/趋势柱实时更新
+            if (msg.type === 'stock_update') updateStockNum(msg.payload.dishId, msg.payload.stock);
+            if (msg.type === 'next_call') showCallBanner(msg.payload.pickupNo);
+            if (msg.type === 'new_review') {
+                const p = msg.payload;
+                const el = document.getElementById('wsToast');
+                el.innerText = '⭐ 好评提醒 ' + p.pickupNo + '｜' + '★'.repeat(Number(p.rating) || 0) + (p.comment ? '｜' + esc(p.comment) : '');
+                el.classList.add('show');
+                beep();
+                clearTimeout(showNewOrderToast._t);
+                showNewOrderToast._t = setTimeout(() => el.classList.remove('show'), 4000);
+                loadStats();
+            }
+        };
+    }
+
+    function showNewOrderToast(p) {
+        const el = document.getElementById('wsToast');
+        const items = (p.items || []).map(i => i.name + (i.spec && i.spec !== '默认' ? '（' + i.spec + '）' : '') + '×' + i.count).join('、');
+        el.innerText = '🔔 新订单 ' + (p.pickupNo || '#' + p.orderId) + '｜' + esc(p.customer || '顾客') + '｜' + esc(items) + '｜¥' + Number(p.totalPrice).toFixed(2);
+        el.classList.add('show');
+        beep();
+        setTimeout(() => el.classList.remove('show'), 5000);
+    }
+
+    // 蜂鸣提示音：Web Audio 现场生成，不依赖任何音频文件
+    function beep() {
+        try {
+            const ctx = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+            [880, 1320].forEach((freq, i) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0.25, ctx.currentTime + i * 0.22);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.22 + 0.2);
+                osc.connect(gain).connect(ctx.destination);
+                osc.start(ctx.currentTime + i * 0.22);
+                osc.stop(ctx.currentTime + i * 0.22 + 0.2);
+            });
+        } catch (e) { /* 浏览器未授予音频权限时静默 */ }
+    }
+
+    // ================= 7. 菜品库存管理 =================
+    // 新增菜品：折叠表单，上架后刷库存列表 + 提示
+    function toggleAddDish() {
+        const form = document.getElementById('addDishForm');
+        const btn = document.getElementById('addDishToggle');
+        const open = form.style.display !== 'none';
+        form.style.display = open ? 'none' : 'block';
+        btn.innerText = open ? '展开' : '收起';
+    }
+
+    async function addDish() {
+        const name = document.getElementById('ndName').value.trim();
+        const price = document.getElementById('ndPrice').value;
+        const stock = document.getElementById('ndStock').value;
+        const specs = document.getElementById('ndSpecs').value.trim();
+        const msg = document.getElementById('addDishMsg');
+
+        if (!name || !price) { msg.innerText = '菜名和价格必填'; return; }
+
+        const body = { name, price: Number(price) };
+        if (stock !== '') body.stock = Number(stock);
+        if (specs) body.specs = specs;
+
+        const token = localStorage.getItem(TOKEN_KEY);
+        try {
+            const res = await fetch(API_BASE + '/api/admin/dish', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (data.code === 200) {
+                msg.style.color = '#00b894';
+                msg.innerText = data.message;
+                document.getElementById('ndName').value = '';
+                document.getElementById('ndPrice').value = '';
+                document.getElementById('ndStock').value = '';
+                document.getElementById('ndSpecs').value = '';
+                loadStocks();
+            } else {
+                msg.style.color = '#c0392b';
+                msg.innerText = data.error || '上架失败';
+            }
+        } catch (err) {
+            msg.innerText = '网络错误，请确认后端已启动';
+        }
+    }
+
+    async function loadStocks() {
+        try {
+            const res = await fetch(API_BASE + '/api/dishes');
+            renderStocks(await res.json());
+        } catch (err) {
+            console.error('加载菜品失败：', err);
+        }
+    }
+
+    function renderStocks(dishes) {
+        const list = document.getElementById('stockList');
+        list.innerHTML = dishes.map(d => `
+            <div class="stock-row" data-dish="${Number(d.id) || 0}">
+                <span class="stock-name">${esc(d.name)}</span>
+                <span class="stock-num ${d.stock <= 0 ? 'zero' : ''}" id="stockNum-${Number(d.id) || 0}">库存 ${Number(d.stock) || 0}${d.stock <= 0 ? '（已售罄）' : ''}</span>
+                <button class="stock-btn" onclick="adjustStock(${Number(d.id) || 0}, -1)">-1</button>
+                <button class="stock-btn" onclick="adjustStock(${Number(d.id) || 0}, 10)">补 +10</button>
+                <button class="stock-btn" onclick="adjustStock(${Number(d.id) || 0}, 50)">补 +50</button>
+                <input class="stock-input" id="stockInput-${Number(d.id) || 0}" type="number" min="0" max="9999" placeholder="数字" onkeydown="if(event.key==='Enter')setStock(${Number(d.id) || 0})">
+                <button class="stock-set" onclick="setStock(${Number(d.id) || 0})">设定</button>
+            </div>
+        `).join('');
+    }
+
+    async function adjustStock(dishId, delta) {
+        const token = localStorage.getItem(TOKEN_KEY);
+        try {
+            const res = await fetch(API_BASE + '/api/admin/dish/' + dishId + '/stock', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                body: JSON.stringify({ delta })
+            });
+            const data = await res.json();
+            if (data.code === 200) updateStockNum(data.dishId, data.stock);
+            else alert(data.error || '操作失败');
+        } catch (err) {
+            alert('网络错误，请确认后端已启动');
+        }
+    }
+
+    async function setStock(dishId) {
+        const input = document.getElementById('stockInput-' + dishId);
+        const val = input && input.value.trim();
+        if (val === '' || val === null) return;
+        const token = localStorage.getItem(TOKEN_KEY);
+        try {
+            const res = await fetch(API_BASE + '/api/admin/dish/' + dishId + '/stock', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                body: JSON.stringify({ set: Number(val) })
+            });
+            const data = await res.json();
+            if (data.code === 200) { updateStockNum(data.dishId, data.stock); input.value = ''; }
+            else alert(data.error || '操作失败');
+        } catch (err) {
+            alert('网络错误，请确认后端已启动');
+        }
+    }
+
+    function updateStockNum(dishId, stock) {
+        const el = document.getElementById('stockNum-' + dishId);
+        if (!el) return;
+        el.innerText = '库存 ' + stock + (stock <= 0 ? '（已售罄）' : '');
+        el.classList.toggle('zero', stock <= 0);
+    }
+
+    // ================= 初始化 =================
+    if (localStorage.getItem(TOKEN_KEY)) {
+        showAdminPanel();
+        connectWs();
+    }
+    setInterval(() => {
+        if (localStorage.getItem(TOKEN_KEY) &&
+            document.getElementById('adminPanel').style.display !== 'none') {
+            loadOrders();
+        }
+    }, 30 * 1000);
+</script>
+</body>
+</html>
